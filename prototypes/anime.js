@@ -10,8 +10,10 @@ export function loadVRMs(list, onProgress) {
   loader.register(p => new VRMLoaderPlugin(p));
   const got = list.map(() => 0), total = list.map(x => x.bytes || 4e6);
   const report = () => onProgress && onProgress(Math.min(1, got.reduce((a, b) => a + b, 0) / total.reduce((a, b) => a + b, 0)));
+  // 每個模型可以給好幾個網址（item.urls），依序嘗試：本機是 models/*.vrm，發布版是素材網址
   return Promise.all(list.map((item, i) => new Promise(resolve => {
-    loader.load(item.url, gltf => {
+    const urls = item.urls || [item.url];
+    const tryAt = k => loader.load(urls[k], gltf => {
       const vrm = gltf.userData.vrm;
       got[i] = total[i]; report();
       if (!vrm) return resolve(null);
@@ -25,7 +27,12 @@ export function loadVRMs(list, onProgress) {
     }, e => {
       if (e.total) total[i] = e.total;
       got[i] = e.loaded; report();
-    }, err => { console.warn('VRM 載入失敗', item.url, err); got[i] = total[i]; report(); resolve(null); });
+    }, err => {
+      got[i] = 0;
+      if (k + 1 < urls.length) return tryAt(k + 1);
+      console.warn('VRM 載入失敗', urls.join(' / '), err); got[i] = total[i]; report(); resolve(null);
+    });
+    tryAt(0);
   })));
 }
 

@@ -7,11 +7,12 @@ import {
 import { loadVRMs, Actor, addEarphones } from './anime.js';
 
 // 角色模型：VRoid Studio 範例模型（CC0），已縮小貼圖、只留需要的表情（見 models/README.md）
+// 先找同資料夾的 models/*.vrm；找不到時改用發布頁上傳的素材（同一份檔案）
 const MODELS = [
-  { key: 'girl', url: 'models/wanqing.vrm', bytes: 4.49e6, height: 1.55 },
-  { key: 'xz', url: 'models/xiaozhuan.vrm', bytes: 3.66e6, height: 1.5 },
-  { key: 'hero', url: 'models/hero.vrm', bytes: 5.86e6, height: 1.68 },
-  { key: 'phone', url: 'models/phone.vrm', bytes: 2.79e6, height: 1.47 },
+  { key: 'girl', urls: ['models/wanqing.vrm', '/_blob/991f1d4dbb375d49063e0a2575b1cd5b'], bytes: 4.49e6, height: 1.55 },
+  { key: 'xz', urls: ['models/xiaozhuan.vrm', '/_blob/e879693baa9ae99bee9087c73f296ab1'], bytes: 3.66e6, height: 1.5 },
+  { key: 'hero', urls: ['models/hero.vrm', '/_blob/528b734f55dfbafd916c7eddae041366'], bytes: 5.86e6, height: 1.68 },
+  { key: 'phone', urls: ['models/phone.vrm', '/_blob/2bae30ffecf40c72a761299b3bad8900'], bytes: 2.79e6, height: 1.47 },
 ];
 
 const LANE = 1.5, R_ZONE = 3.5, ZONE_T = 3, FINAL_T = 6, SIM_DT = 1 / 120, CHARGES = 2;
