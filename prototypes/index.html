@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>漢字煉成 × 凍結之城 原型</title>
-<meta name="claude:search" content="兩個可以在瀏覽器裡玩的 3D 遊戲原型。漢字煉成：讀取樹木、石頭、燈火得到部首，組成新字，讓言靈少女念出來改變世界。凍結之城：整座城市停在黃昏的 17:03:00，用局部解凍和一次改動，救下過馬路的女孩。類似解謎冒險、沙盒解謎遊戲。">
+<title>凝語之城 原型</title>
+<meta name="claude:search" content="可以在瀏覽器裡玩的 3D 美少女解謎遊戲原型。凝語之城：黃昏 17:03:00 整座城市停住，所有人說到一半的話凝成方塊字，可以踩、可以讀出部首，交給言靈少女組字念出來，再用局部解凍救下過馬路的女孩。另附兩個系統原型：漢字煉成（組字改變世界）、凍結之城（時間靜止解謎）。類似解謎冒險、沙盒解謎遊戲。">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <style>
 /*
 VOICE: 安靜、帶點詩意的遊戲原型展示，像一本設定集的扉頁。
-IDEA: 兩張並排的「概念卡」：一張是宣紙與墨，一張是凍結的黃昏。
-PICTURE: 卡片本身就是畫面：左邊是會組合的方塊字，右邊是停住的雨和 17:03 看板。
-COLOUR and TYPE: 墨黑 #1b1730 底，宣紙 #f4ead4、朱紅 #c8402c、黃昏橘 #f08a5d、雨藍 #a9c6ff；標題用霞鶩文楷。
-LAYOUT: 標題在上，兩張卡並排，窄螢幕改上下堆疊；遊戲進入後全螢幕。
+IDEA: 一張大的「凝住的黃昏」主卡（融合版），下面兩張小的系統原型卡。
+PICTURE: 主卡本身就是畫面：紫橘色的天空、城市剪影、停在空中發光的方塊字和 17:03 看板。
+COLOUR and TYPE: 墨黑 #16132a 底，黃昏橘 #f08a5d、琥珀 #ffc56b、雨藍 #a9c6ff、宣紙 #f4ead4、朱紅 #c8402c；標題用霞鶩文楷。
+LAYOUT: 標題、主卡、兩張小卡；窄螢幕改上下堆疊；遊戲進入後全螢幕。
 */
 :root{color-scheme:dark;--ink:#f3eee6;--bg:#16132a;--paper:#f4ead4;--sumi:#2b1d14;--shu:#c8402c;--dusk:#f08a5d;--rain:#a9c6ff;--amber:#ffb35c;
   --glyph:"LXGW WenKai TC","Noto Serif TC","Songti TC","PMingLiU",serif;
@@ -52,6 +53,31 @@ kbd{font:600 12px/1 var(--ui);padding:3px 6px;border-radius:5px;border:1px solid
 .led{position:relative;font:700 clamp(34px,6vw,54px)/1 ui-monospace,Menlo,Consolas,monospace;color:#ff6a5c;background:#120c18;padding:12px 20px;border-radius:10px;text-shadow:0 0 18px #ff5a4e;letter-spacing:.04em}
 .c .play{background:var(--amber);color:#2a1a10}
 .foot{color:#9d97b3;font-size:14px;margin:0}
+.hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);border-radius:24px;overflow:hidden;text-decoration:none;color:inherit;background:#1d1634;transition:transform .2s;outline-offset:4px}
+.hero:hover{transform:translateY(-3px)}
+.hero:focus-visible{outline:3px solid var(--amber)}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.dusk{position:relative;min-height:clamp(260px,34vw,400px);overflow:hidden;background:linear-gradient(#120f2e 0%,#3b2457 38%,#8a3f62 62%,#f08a5d 86%,#ffc98a 100%)}
+.dusk::before{content:"";position:absolute;left:-10%;right:-10%;bottom:0;height:46%;background:
+  linear-gradient(#0f0b1c,#0f0b1c) 4% 100%/9% 70% no-repeat,linear-gradient(#150f24,#150f24) 15% 100%/7% 92% no-repeat,
+  linear-gradient(#0f0b1c,#0f0b1c) 24% 100%/11% 60% no-repeat,linear-gradient(#140e22,#140e22) 38% 100%/6% 100% no-repeat,
+  linear-gradient(#0f0b1c,#0f0b1c) 47% 100%/12% 74% no-repeat,linear-gradient(#150f24,#150f24) 62% 100%/8% 88% no-repeat,
+  linear-gradient(#0f0b1c,#0f0b1c) 72% 100%/10% 66% no-repeat,linear-gradient(#140e22,#140e22) 85% 100%/9% 96% no-repeat,
+  linear-gradient(#0f0b1c,#0f0b1c) 96% 100%/9% 70% no-repeat}
+.dusk::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(100deg,transparent 0 26px,rgba(190,214,255,.22) 26px 27px,transparent 27px 53px);mask:linear-gradient(transparent,#000 25%,#000 85%,transparent)}
+.sunset{position:absolute;left:50%;bottom:30%;width:110px;height:110px;margin-left:-55px;border-radius:50%;background:radial-gradient(#fff4d8,#ffb36b 45%,rgba(255,140,90,0) 70%);filter:blur(1px)}
+.float{position:absolute;display:grid;place-items:center;width:var(--s);height:var(--s);font:700 calc(var(--s)*.62)/1 var(--glyph);color:#fff3d6;border-radius:calc(var(--s)*.16);background:linear-gradient(#3a2442,#1c1228);border:1.5px solid color-mix(in srgb,var(--c) 70%,#fff);box-shadow:0 0 18px var(--c),inset 0 0 12px color-mix(in srgb,var(--c) 40%,transparent);text-shadow:0 0 10px var(--c);transform:rotate(var(--r));z-index:1}
+.dusk .led{position:absolute;right:6%;top:9%;font-size:clamp(22px,3vw,34px);padding:8px 14px;z-index:1}
+.hero .txt{padding:26px 28px 28px;gap:10px}
+.hero .txt h2{font-size:clamp(34px,4vw,46px);background:linear-gradient(90deg,#ffe2a8,#ff9a7a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .kick{font-size:13px;letter-spacing:.12em;color:var(--amber);margin:0}
+.hero ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:15px;color:#d9d2ea}
+.hero li b{color:var(--amber);font-family:var(--glyph);margin-right:8px}
+.hero .play{background:var(--amber);color:#2a1a10}
+.sub{font:700 15px var(--ui);color:#b9b2cc;margin:6px 0 -10px;letter-spacing:.06em}
+.cards.small .art{height:clamp(130px,16vw,170px)}
+.cards.small .txt h2{font-size:24px}
+@media(prefers-reduced-motion:reduce){.hero{transition:none}}
 @media(prefers-reduced-motion:reduce){.tile.hot{animation:none}.cardlink{transition:none}}
 
 /* ---------- 遊戲 ---------- */
@@ -73,7 +99,7 @@ kbd{font:600 12px/1 var(--ui);padding:3px 6px;border-radius:5px;border:1px solid
 .toast.on{opacity:1}
 .bubble{position:absolute;left:0;top:0;background:#fffaf0;color:#2b1d14;border-radius:14px;padding:7px 13px;opacity:0;transition:opacity .2s;max-width:260px;width:max-content;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .bubble.on{opacity:1}
-.bubble::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fffaf0}
+.bubble::after{content:"";position:absolute;left:clamp(12px,calc(50% + var(--tail,0px)),calc(100% - 12px));bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fffaf0}
 .bubble.tag{background:rgba(15,12,30,.72);color:#e4ebff;font-size:12px;padding:2px 9px;border-radius:8px;box-shadow:none;white-space:nowrap}
 .bubble.tag::after{display:none}
 .overlay{position:absolute;inset:0;display:none;place-items:center;background:rgba(10,8,18,.55);backdrop-filter:blur(3px);padding:16px}
@@ -134,6 +160,74 @@ kbd{font:600 12px/1 var(--ui);padding:3px 6px;border-radius:5px;border:1px solid
   .goal{font-size:13px}
 }
 
+/* 凝語之城 */
+.ng{--acc:#ffc56b;--accInk:#2a1a10;--panel:rgba(24,17,42,.94);--panelInk:#f3eee6;--glass:rgba(16,11,30,.52);--line:rgba(255,255,255,.14)}
+.ng::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(8,4,18,.5) 100%);pointer-events:none}
+.ng .pill,.ng .goal,.ng .status,.ng .dict,.ng .formula,.ng .actions button,.ng .prompt,.ng .clock b,.ng .touch button{background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.ng .goal b{color:var(--acc)}
+.ng .clock b{color:#ff7466;background:rgba(14,8,20,.6)}
+.side{position:absolute;top:12px;right:12px;width:232px;display:flex;flex-direction:column;gap:8px}
+.ng .status{position:static;min-width:0;border-radius:14px}
+.ng .dict{position:static;width:auto;color:#f3eee6;max-height:44vh}
+.ng .dict li{border-top-color:var(--line)}
+.ng .dict li.new b,.ng .dict li b{color:#ffe0a6}
+.caption{position:absolute;left:50%;bottom:226px;transform:translate(-50%,6px);text-align:center;font:700 22px/1.35 var(--glyph);color:#fff;text-shadow:0 2px 10px #000,0 0 3px #000;opacity:0;transition:.25s;width:max-content;max-width:min(680px,calc(100% - 32px))}
+.caption span{display:block;font:600 13px/1.6 var(--ui);color:var(--acc);letter-spacing:.08em}
+.caption small{display:block;font:500 14px/1.5 var(--ui);opacity:.85}
+.caption.on{opacity:1;transform:translate(-50%,0)}
+.dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 24px)}
+.dock .inv,.dock .actions{pointer-events:auto}
+.ng .formula{color:#f3eee6;padding:5px 16px}
+.ng .formula em{color:#ffc56b}
+.ng .inv .tile{background:linear-gradient(#3b2a55,#1f1634);color:#ffe8bd;border:1.5px solid rgba(255,214,150,.5);box-shadow:0 0 14px rgba(255,180,90,.22),inset 0 0 10px rgba(255,190,110,.15);text-shadow:0 0 8px rgba(255,190,90,.7)}
+.ng .inv .tile.sel{background:linear-gradient(#ffd890,#ffb45c);color:#3a1d0c;border-color:#fff1d0;text-shadow:none}
+.ng .inv .tile.empty{background:rgba(255,255,255,.06);border:1.5px dashed rgba(255,255,255,.25);box-shadow:none}
+.ng .actions{position:static;transform:none;display:flex;gap:8px;flex-wrap:nowrap;justify-content:center;width:max-content;max-width:none}
+.ng .actions button{min-height:44px;padding:6px 16px;border-radius:999px;color:#fff;font-weight:700}
+.ng .actions .hot{background:var(--amber);color:#2a1a10;border-color:transparent}
+.ng .actions .cast{background:linear-gradient(#ff7d62,#e0483c);border-color:transparent}
+.ng .actions .cast:disabled{background:rgba(40,30,40,.55);color:rgba(255,255,255,.45)}
+.ng .prompt{bottom:186px}
+.ng .toast{top:118px}
+.ng.final .dock,.ng.final .prompt,.ng.final .caption,.ng.final .side{display:none}
+.ng .card{border:1px solid var(--line);max-width:580px}
+.ng .card h2{font-size:44px;background:linear-gradient(90deg,#ffe2a8,#ff9a7a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ng .lede{font:700 18px/1.6 var(--glyph);color:#ffe6c0}
+.how{list-style:none;padding:0;margin:14px 0 4px;display:grid;gap:8px}
+.how li{display:grid;grid-template-columns:40px 1fr;align-items:center;gap:10px;font-size:15px}
+.how b{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;font:700 20px var(--glyph);color:#ffe8bd;background:linear-gradient(#3b2a55,#1f1634);border:1.5px solid rgba(255,214,150,.5);box-shadow:0 0 12px rgba(255,180,90,.3)}
+.how em{font-style:normal;color:var(--acc);font-weight:700}
+.ng .sols li{grid-template-columns:6em 1fr}
+@media(max-width:760px){
+  .side{top:auto;bottom:auto;position:absolute;top:112px;left:12px;right:12px;width:auto;flex-direction:row;align-items:flex-start}
+  .ng .status{flex:1;display:flex;flex-wrap:wrap;gap:2px 12px;padding:6px 10px;font-size:12px}
+  .ng .status div{gap:6px}
+  .ng .dict{flex:none;width:150px;font-size:13px;padding:6px 10px}
+  .ng .clock{margin-top:52px}
+  .ng .clock b{font-size:20px}
+  .ng .clock small{position:absolute;left:50%;transform:translateX(-50%);top:100%;white-space:nowrap}
+  .caption{bottom:auto;top:178px;font-size:18px}
+  .ng .toast{top:248px}
+  .ng .inv{flex-wrap:nowrap;gap:4px}
+  .ng .inv .tile{width:38px;height:38px;font-size:22px;border-radius:8px}
+  .ng .actions{gap:5px;flex-wrap:nowrap}
+  .ng .actions button{padding:6px 10px;font-size:13px;min-height:40px}
+  .ng .formula{font-size:13px}
+  .ng .prompt{bottom:160px}
+  .ng .goal{font-size:13px}
+  .ng .card h2{font-size:30px}
+  .ng .card{padding:18px 18px 16px}
+  .ng .card p{font-size:13.5px;margin:6px 0}
+  .ng .lede{font-size:15px;line-height:1.5}
+  .how{gap:6px;margin:8px 0 2px}
+  .how li{grid-template-columns:32px 1fr;gap:8px;font-size:13px}
+  .how b{width:30px;height:30px;font-size:17px;border-radius:7px}
+}
+@media(pointer:coarse){
+  .ng .touch{bottom:176px}
+  .ng .prompt{bottom:160px}
+}
+
 /* 凍結之城 */
 .fz{--acc:#ffb35c;--accInk:#2a1a10;--panel:#1f1a38;--panelInk:#f3eee6}
 .fz .toast{top:132px}
@@ -174,11 +268,36 @@ kbd{font:600 12px/1 var(--ui);padding:3px 6px;border-radius:5px;border:1px solid
 <body>
 <main class="menu" id="menu">
   <header class="head">
-    <p>《凝語之城》的兩個核心系統，先分開做成原型驗證</p>
-    <h1>漢字煉成 × 凍結之城</h1>
-    <p>角色暫時用幾何體代替。都能用鍵盤滑鼠或觸控遊玩。</p>
+    <p>3D 美少女解謎遊戲　可玩原型</p>
+    <h1>凝語之城</h1>
+    <p>鍵盤滑鼠或觸控都能玩。建議用電腦，畫面最完整。</p>
   </header>
-  <section class="cards">
+  <a class="hero" href="#ningyu">
+    <div class="dusk" aria-hidden="true">
+      <div class="sunset"></div>
+      <div class="led">17:03:00</div>
+      <span class="float" style="--s:64px;--c:#ffc35a;--r:-8deg;left:14%;top:22%">晚</span>
+      <span class="float" style="--s:64px;--c:#ffc35a;--r:6deg;left:27%;top:30%">晴</span>
+      <span class="float" style="--s:46px;--c:#86c4ff;--r:-4deg;left:58%;top:46%">雨</span>
+      <span class="float" style="--s:54px;--c:#ff4d63;--r:14deg;left:70%;top:34%">懂</span>
+      <span class="float" style="--s:78px;--c:#ff7fd6;--r:-3deg;left:40%;top:58%">哇</span>
+      <span class="float" style="--s:50px;--c:#fff0b0;--r:10deg;left:8%;top:60%">明</span>
+    </div>
+    <div class="txt">
+      <p class="kick">B × C 融合版</p>
+      <h2>凝語之城</h2>
+      <p>黃昏 17:03:00，整座城停住了。所有人說到一半的話，都凝在空中變成方塊字。整座城只剩你和言靈少女小篆能動。</p>
+      <ul>
+        <li><b>踩</b>凝住的字是地形，小孩的「哇」能把你彈上閃電</li>
+        <li><b>讀</b>從字、招牌、月亮讀出部首，讓小篆組字念出來</li>
+        <li><b>流</b>局部解凍，讓一小塊時間先走三秒</li>
+      </ul>
+      <p class="meta">救下撐黃傘的晚晴　·　六種解法、三頁日記　·　約 15 分鐘</p>
+      <span class="play">開始玩</span>
+    </div>
+  </a>
+  <p class="sub">之前的系統原型</p>
+  <section class="cards small">
     <a class="cardlink b" href="#hanzi">
       <div class="art"><div class="eq"><span class="tile">日</span><i>＋</i><span class="tile">月</span><i>＝</i><span class="tile hot">明</span></div></div>
       <div class="txt">
@@ -198,7 +317,7 @@ kbd{font:600 12px/1 var(--ui);padding:3px 6px;border-radius:5px;border:1px solid
       </div>
     </a>
   </section>
-  <p class="foot">進入遊戲後，點左上角「← 選單」可以回到這裡。</p>
+  <p class="foot">進入遊戲後，點左上角「← 選單」可以回到這裡。畫面太卡時會自動降低解析度。</p>
 </main>
 <div class="loading" id="loading" hidden>載入中……</div>
 <div class="game" id="game" hidden></div>
@@ -209,17 +328,18 @@ kbd{font:600 12px/1 var(--ui);padding:3px 6px;border-radius:5px;border:1px solid
   const loading = document.getElementById('loading');
   let dispose = null, busy = false;
   const common = import('./common.js');
-  common.then(c => c.loadFonts('漢字煉成凍結之城日月明')).catch(() => {});
+  common.then(c => c.loadFonts('漢字煉成凍結之城凝語日月明晚晴雨懂哇')).catch(() => {});
+  const GAMES = { ningyu: './ningyu.js', hanzi: './hanzi.js', frozen: './frozen.js' };
   const route = async () => {
     const id = location.hash.slice(1);
     if (dispose) { dispose(); dispose = null; }
-    if ((id === 'hanzi' || id === 'frozen') && !busy) {
+    if (GAMES[id] && !busy) {
       busy = true;
       menu.hidden = true; game.hidden = true; loading.hidden = false;
       loading.textContent = '載入中……';
       try {
         const c = await common;
-        const mod = await import(id === 'hanzi' ? './hanzi.js' : './frozen.js');
+        const mod = await import(GAMES[id]);
         await c.loadFonts(mod.CHARS);
         loading.hidden = true; game.hidden = false;
         dispose = mod.start(game, () => { dispose = null; location.hash = ''; });
