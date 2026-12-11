@@ -4,6 +4,15 @@ import {
   THREE, RoundedBoxGeometry, mergeGeometries, GLYPH_FONT, toon, speechBlock, speechMaterial, phraseSprite, makeChar, animateWalk, mix,
   setupRenderer, Input, box, moveBody, dropHeight, followCamera, Bubble, clamp, rand, store,
 } from './common.js';
+import { loadVRMs, Actor, addEarphones } from './anime.js';
+
+// 角色模型：VRoid Studio 範例模型（CC0），已縮小貼圖、只留需要的表情（見 models/README.md）
+const MODELS = [
+  { key: 'girl', url: 'models/wanqing.vrm', bytes: 4.49e6, height: 1.55 },
+  { key: 'xz', url: 'models/xiaozhuan.vrm', bytes: 3.66e6, height: 1.5 },
+  { key: 'hero', url: 'models/hero.vrm', bytes: 5.86e6, height: 1.68 },
+  { key: 'phone', url: 'models/phone.vrm', bytes: 2.79e6, height: 1.47 },
+];
 
 const LANE = 1.5, R_ZONE = 3.5, ZONE_T = 3, FINAL_T = 6, SIM_DT = 1 / 120, CHARGES = 2;
 const RECIPES = [
@@ -24,21 +33,21 @@ const SOLS = [
 ];
 const DIARY = [
   '這把黃傘是外婆送的。她說：「下雨天，要讓別人看得見妳。」',
-  '每天 17:00 下班，17:03 會走到這個路口。耳機裡的歌，三分鐘剛好聽完一首。',
+  '每天 17:00 放學，17:03 會走到這個路口。耳機裡的歌，三分鐘剛好聽完一首。',
   '如果時間能停下來就好了。——不是現在。是那一天。',
 ];
 const SPEECH = {
   you: { who: '你的聲音', text: '晚晴！', color: 0xffc35a, note: '……你在叫她。她戴著耳機，沒有聽見。' },
   oldman: { who: '公車亭的老伯伯', text: '這雨下得真大啊', color: 0x86c4ff },
   kid: { who: '看閃電的小男孩', text: '哇', color: 0xff7fd6, note: '小孩的驚呼，踩上去會彈起來。' },
-  couple: { who: '吵架的情侶', text: '你根本就不懂', color: 0xff4d63 },
+  couple: { who: '對著手機吵架的女生', text: '你根本就不懂', color: 0xff4d63, note: '她在錄語音訊息，對方聽不到她現在的表情。' },
   driver: { who: '卡車司機（正在講電話）', text: '我馬上到', color: 0xaebddb, note: '他在講電話，沒有在看路。' },
 };
 const CROWD = ['快下雨了', '等等我', '明天見', '回家吧', '對不起', '謝謝你', '好冷喔', '要遲到了', '晚餐吃什麼', '再見', '小心', '幾點了', '我到了', '傘呢'];
 const SIGNS = ['書店', '茶', '麵', '藥局', '旅社', '牙科', '咖啡', '理髮', '冰', '電器', '眼鏡', '花店'];
 export const CHARS = [...new Set([
   ...RECIPES.flatMap(r => [r.a, r.b, r.r]), ...Object.values(SPEECH).map(s => s.text), ...CROWD, ...SIGNS,
-  '免青艮一候車亭停慢月日木人晚晴書凝語之城',
+  '免青艮一尔候車亭停慢月日木人晚晴書凝語之城滿光旅社',
 ].join(''))].join('');
 const SOL_KEY = 'ningyu-city-solutions';
 
@@ -53,11 +62,12 @@ const HUD = `
   <aside class="side">
     <div class="status">
       <div><span>局部解凍</span><b data-id="charges"></b></div>
-      <div><span>小篆的一個字</span><b data-id="word"></b></div>
+      <div><span>念過的字</span><b data-id="word"></b></div>
       <div><span>日記</span><b data-id="diary"></b></div>
       <div><span>解法</span><b data-id="sols"></b></div>
     </div>
     <details class="dict"><summary>小篆認得的字</summary><ul data-id="dict"></ul></details>
+    <button class="hint" data-key="KeyH">小篆的提示 <kbd>H</kbd></button>
   </aside>
   <div class="caption" data-id="caption"></div>
   <div class="prompt" data-id="prompt"></div>
@@ -82,8 +92,8 @@ const HUD = `
       <p>飄在你面前的那句「晚晴！」……是你的聲音。</p>
       <ul class="how">
         <li><b>踩</b><span>凝住的字都能踩。小孩的一聲「哇」會把你彈到高處。</span></li>
-        <li><b>讀</b><span>從字、招牌、樹、月亮裡讀出部首，交給小篆組成新字。</span></li>
-        <li><b>說</b><span>小篆每一輪只能念出<em>一個字</em>，字的意思會變成真的。</span></li>
+        <li><b>讀</b><span>只有<em>字</em>能讀：凝住的話、招牌、路上的字。拆出部首，交給小篆組成新字。</span></li>
+        <li><b>說</b><span>小篆念出來的字，意思會變成真的。地上的虛線是她的「預知」：晚晴會走到哪裡、卡車會撞上哪裡。</span></li>
         <li><b>流</b><span>局部解凍：讓身邊的時間先走 3 秒（兩次）。準備好就全城解凍。</span></li>
       </ul>
       <ul class="keys">
@@ -327,6 +337,10 @@ export function start(root, exit) {
         if (x < -4.5) x1 = -3;
         else { x = -3; x1 = 3; h = 12; }
       }
+      if (north && x1 > 20.5 && x < 27) {
+        if (x < 20) x1 = 20.6;
+        else { x = 21; x1 = 27.5; h = 17; }
+      }
       const near = x1 > -46 && x < 46;
       building(x, x1, h || (near ? rand(8, 19) : rand(10, 30)), north, near);
       x = x1 + 0.4;
@@ -433,7 +447,7 @@ export function start(root, exit) {
   };
   [[9.5, 6.3], [10.5, 6.3], [11.5, 6.3], [12.5, 6.3], [-19, -5.9], [-18, -5.9], [-17, -5.9], [28, 6.3], [29, 6.3]].forEach(([x, z], i) => scooter(x, z, z > 0 ? Math.PI + rand(-0.15, 0.15) : rand(-0.15, 0.15), ['#d94b4b', '#e8e2d6', '#3b6fb6', '#2f2f36', '#7fbf9a'][i % 5]));
 
-  // ---------- 行道樹（可以讀出「木」） ----------
+  // ---------- 行道樹 ----------
   const leafMats = [toon(0x2f6b55, { flatShading: true }), toon(0x3d7d5a, { flatShading: true }), toon(0x285d52, { flatShading: true })];
   const trunkMat = toon(0x5a3d2e);
   const things = [];
@@ -455,10 +469,7 @@ export function start(root, exit) {
     cols.push(col);
     return { g, col };
   };
-  for (const [x, z, read] of [[-3.6, 6.2, true], [14.5, 6.4, true], [-13, -5.6, true], [14, -5.6, false], [-24, 6.4, false], [24, 6.4, false], [-33, -5.6, false], [34, -5.6, false]]) {
-    makeTree(x, z, rand(0.95, 1.15));
-    if (read) things.push({ kind: 'tree', pos: V(x, groundY(z), z), r: 2.2, give: '木', text: '讀取行道樹的「木」', cd: 0 });
-  }
+  for (const [x, z] of [[-3.6, 6.2], [14.5, 6.4], [-13, -5.6], [14, -5.6], [-24, 6.4], [24, 6.4], [-33, -5.6], [34, -5.6]]) makeTree(x, z, rand(0.95, 1.15));
 
   // ---------- 公車亭 ----------
   {
@@ -563,18 +574,38 @@ export function start(root, exit) {
       s.center.add(gl.base);
     });
     s.center.divideScalar(chars.length);
+    // 話從說話的人嘴裡出來：一條細細的光帶連到每個字
+    if (opt.from) {
+      const col = new THREE.Color(sp.color).multiplyScalar(1.7);
+      const curve = new THREE.CatmullRomCurve3([opt.from, ...s.glyphs.map(g => g.base)], false, 'centripetal');
+      const n = 24 * s.glyphs.length;
+      const core = new THREE.Mesh(new THREE.TubeGeometry(curve, n, 0.018, 5), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.75, depthWrite: false }));
+      const halo = new THREE.Mesh(new THREE.TubeGeometry(curve, n, 0.075, 8), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending }));
+      s.ribbon = [core.material, halo.material];
+      scene.add(core, halo);
+      // 嘴邊的聲波
+      const tan = curve.getTangent(0);
+      for (let i = 0; i < 3; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07 + i * 0.05, 0.008, 6, 24), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6 - i * 0.15, depthWrite: false }));
+        ring.position.copy(curve.getPoint(0.012 + i * 0.012));
+        ring.lookAt(ring.position.clone().add(tan));
+        scene.add(ring);
+        s.ribbon.push(ring.material);
+      }
+      for (const m of s.ribbon) m.userData.o = m.opacity;
+    }
     sentences.push(s);
     return s;
   };
-  sentence('you', [[2.75, 2.25, 5.1, 0.62], [1.95, 2.35, 4.75, 0.62], [1.3, 2.4, 4.5, 0.5]], { r: 3.4 });
-  sentence('oldman', [[-4.1, 0.55, 5.6], [-4.9, 1.3, 4.7], [-5.9, 2.0, 5.4], [-6.75, 2.6, 4.6], [-7.7, 3.6, 3.5], [-8.8, 4.3, 3.2], [-10.0, 5.0, 3.6]], { r: 4 });
-  sentence('kid', [[18.2, 0.75, -4.3, 1.2]], { bounce: 12.5, r: 3, intensity: 2.6 });
-  sentence('couple', [[-6.9, 0.6, -3.9], [-5.9, 1.4, -4.9], [-4.8, 2.2, -4.1], [-3.7, 3.0, -5.0], [-2.6, 3.8, -4.3], [-1.2, 5.9, -3.5]], { tilt: 0.3, r: 4 });
-  sentence('driver', [[-11.0, 3.2, 1.0, 0.55], [-10.3, 3.35, 1.3, 0.55], [-9.6, 3.5, 1.6, 0.55], [-8.9, 3.65, 1.9, 0.55]], { r: 3.6, intensity: 1.5 });
+  sentence('you', [[2.75, 2.25, 5.1, 0.62], [1.95, 2.35, 4.75, 0.62], [1.3, 2.4, 4.5, 0.5]], { r: 3.4, from: V(4.25, 1.6, 5.7) });
+  sentence('oldman', [[-4.1, 0.55, 5.6], [-4.9, 1.3, 4.7], [-5.9, 2.0, 5.4], [-6.75, 2.6, 4.6], [-7.7, 3.6, 3.5], [-8.8, 4.3, 3.2], [-10.0, 5.0, 3.6]], { r: 4, from: V(-4.97, 1.42, 6.3) });
+  sentence('kid', [[18.2, 0.75, -4.3, 1.2]], { bounce: 12.5, r: 3, intensity: 2.6, from: V(16.95, 0.87, -5.42) });
+  sentence('couple', [[-6.9, 0.6, -3.9], [-5.9, 1.4, -4.9], [-4.8, 2.2, -4.1], [-3.7, 3.0, -5.0], [-2.6, 3.8, -4.3], [-1.2, 5.9, -3.5]], { tilt: 0.3, r: 4, from: V(-8.42, 1.3, -4.42) });
+  sentence('driver', [[-11.0, 3.2, 1.0, 0.55], [-10.3, 3.35, 1.3, 0.55], [-9.6, 3.5, 1.6, 0.55], [-8.9, 3.65, 1.9, 0.55]], { r: 3.6, intensity: 1.5, from: V(-12.3, 1.75, 1.05) });
   const glyphOf = ch => glyphs.find(g => g.ch === ch);
   // 窗口飄出來的話（遠景）
   const crowd = [];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 16; i++) {
     const text = CROWD[i % CROWD.length], north = i % 2 === 0;
     const sp = phraseSprite(text, mix(['#ffe6b8', '#bfe0ff', '#ffc8e6', '#d8ffd8'][i % 4], '#ffffff', 0.2), ['#ffb84a', '#6aa8ff', '#ff7fc8', '#7fffa8'][i % 4], rand(0.45, 0.75), rand(0.45, 0.75));
     sp.position.set(rand(-40, 40), rand(4.5, 15), north ? rand(-6.3, -5.2) : rand(5.8, 6.9));
@@ -613,12 +644,14 @@ export function start(root, exit) {
   cols.push(truckCol);
 
   // ---------- 角色 ----------
-  const hero = makeChar({ hairStyle: 'short', eyeStyle: 'boy', mouth: 'flat', ahoge: false, collar: null, tie: null, hood: true, hair: 0x3a2a24, eye: 0x3a3050, top: 0x343a58, cloak: 0x2f7f86, scarf: 0xff8f6b, pants: 0x2c2c3a, shoe: 0x2a2020 });
-  scene.add(hero.group);
-  const xz = makeChar({ hair: 0x2a2240, hairStyle: 'long', eye: 0x8a52c8, top: 0xf2f4fb, collar: 0xb8322f, tie: 0xf1b43c, skirt: 0xb8322f, ribbon: 0xf1b43c, mouth: 'open' });
-  xz.group.scale.setScalar(0.95);
-  scene.add(xz.group);
-  const heroine = makeChar({ hair: 0x6b4030, hairStyle: 'bob', eye: 0xc07a2a, top: 0x2a3560, collar: 0x1d2548, tie: 0xf2c14e, skirt: 0x2a3558, sock: 0x1e2236, clip: 0xf2c14e, earphones: true, ahoge: false });
+  const heroP = makeChar({ hairStyle: 'short', eyeStyle: 'boy', mouth: 'flat', ahoge: false, collar: null, tie: null, hood: true, hair: 0x3a2a24, eye: 0x3a3050, top: 0x343a58, cloak: 0x2f7f86, scarf: 0xff8f6b, pants: 0x2c2c3a, shoe: 0x2a2020 });
+  const hero = new Actor(heroP);
+  scene.add(hero.root);
+  const xzP = makeChar({ hair: 0x2a2240, hairStyle: 'long', eye: 0x8a52c8, top: 0xf2f4fb, collar: 0xb8322f, tie: 0xf1b43c, skirt: 0xb8322f, ribbon: 0xf1b43c, mouth: 'open' });
+  xzP.group.scale.setScalar(0.95);
+  const xz = new Actor(xzP);
+  scene.add(xz.root);
+  const heroineP = makeChar({ hair: 0x6b4030, hairStyle: 'bob', eye: 0xc07a2a, top: 0x2a3560, collar: 0x1d2548, tie: 0xf2c14e, skirt: 0x2a3558, sock: 0x1e2236, clip: 0xf2c14e, earphones: true, ahoge: false });
   const umbrella = new THREE.Group();
   const canopyMat = toon(0xf6c33b, { side: THREE.DoubleSide, emissive: 0xffb020, emissiveIntensity: 0 });
   {
@@ -634,14 +667,15 @@ export function start(root, exit) {
     }
     umbrella.position.set(0.24, 1.98, 0.18);
     umbrella.rotation.set(0.12, 0, -0.15);
-    heroine.group.add(umbrella);
-    heroine.armR.rotation.set(-2.45, 0, 0.25);
+    heroineP.armR.rotation.set(-2.45, 0, 0.25);
   }
+  const heroine = new Actor(heroineP);
+  heroine.root.add(umbrella);
   const girlLight = new THREE.PointLight(0xffd27a, 0, 9, 1.4);
   girlLight.position.set(0, 2.5, 0);
-  heroine.group.add(girlLight);
-  heroine.group.rotation.y = Math.PI;
-  scene.add(heroine.group);
+  heroine.root.add(girlLight);
+  heroine.root.rotation.y = Math.PI;
+  scene.add(heroine.root);
   // 凝住的路人
   const npc = (o, x, z, rot, pose) => {
     const c = makeChar({ simple: true, outline: false, ring: false, ahoge: false, collar: null, tie: null, mouth: 'open', ...o });
@@ -655,9 +689,17 @@ export function start(root, exit) {
   cols.push(box(-5.3, 0.15, 6.1, -4.7, 1.9, 6.7));
   const kid = npc({ hairStyle: 'short', eyeStyle: 'simple', hair: 0x2a2020, top: 0xf2c94c, pants: 0x3a5a8a }, 16.9, -5.4, Math.PI / 2 + 0.3, c => { c.armL.rotation.set(-2.7, 0, -0.3); c.armR.rotation.set(-2.7, 0, 0.3); c.head.rotation.x = -0.45; });
   kid.group.scale.setScalar(0.62);
-  npc({ hairStyle: 'bob', eyeStyle: 'girl', hair: 0x4a2430, top: 0xc84a5a, skirt: 0x2a2a3a }, -8.6, -4.4, Math.PI / 2 - 0.4, c => { c.armR.rotation.set(-1.3, 0, 0.2); c.head.rotation.x = 0.1; });
-  npc({ hairStyle: 'short', eyeStyle: 'boy', hair: 0x1a1a22, top: 0x3a4a6a, pants: 0x2a2a30 }, -7.5, -5.5, -Math.PI / 2 + 0.5, c => { c.armL.rotation.set(-0.5, 0, 0.7); c.armR.rotation.set(-0.5, 0, -0.7); });
-  cols.push(box(-8.9, 0.15, -4.7, -8.3, 1.9, -4.1), box(-7.8, 0.15, -5.8, -7.2, 1.9, -5.2));
+  // 對著手機吵架的女生（她說的「你根本就不懂」凝成往陽台的階梯）
+  const phoneP = npc({ hairStyle: 'bob', eyeStyle: 'girl', hair: 0x4a2430, top: 0xc84a5a, skirt: 0x2a2a3a }, 0, 0, 0, c => { c.armR.rotation.set(-2.2, 0, 0.5); c.head.rotation.x = 0.1; });
+  scene.remove(phoneP.group);
+  const phoneGirl = new Actor(phoneP);
+  phoneGirl.root.position.set(-8.6, groundY(-4.4), -4.4);
+  phoneGirl.root.rotation.y = Math.PI / 2 + 0.15;
+  scene.add(phoneGirl.root);
+  const phoneMesh = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.15, 0.012), new THREE.MeshStandardMaterial({ color: 0x1b2230, emissive: 0x8ad0ff, emissiveIntensity: 1.6, roughness: 0.3 }));
+  phoneMesh.visible = false;
+  scene.add(phoneMesh);
+  cols.push(box(-8.9, 0.15, -4.7, -8.3, 1.9, -4.1));
   const driver = npc({ hairStyle: 'short', eyeStyle: 'boy', hair: 0x2a2a2a, top: 0x5a7a4a, pants: 0x333338, mouth: 'open' }, 0, 0, Math.PI / 2, c => { c.armR.rotation.set(-2.6, 0, -0.5); c.head.rotation.y = 0.5; });
   scene.remove(driver.group);
   driver.group.position.set(1.6, 0.35, -0.45);
@@ -702,28 +744,34 @@ export function start(root, exit) {
     return s;
   };
   const addThing = (o, ch, color) => { o.cd = 0; if (ch) { o.badge = badge(ch, color); o.lift = o.lift ?? 1; } things.push(o); return o; };
-  for (const t of things) { t.badge = badge('木', '#a8e6a0'); t.lift = 3.9; }
-  for (const [ch, give, rest] of [['晚', '日', '免'], ['晴', '日', '青'], ['根', '木', '艮'], ['本', '木', '一']]) {
+  for (const [ch, give, rest] of [['晚', '日', '免'], ['晴', '日', '青'], ['你', '人', '尔'], ['根', '木', '艮'], ['本', '木', '一']]) {
     const gl = glyphOf(ch);
     addThing({ kind: 'read', gl, pos: gl.base, r: 1.9, give, rest, once: ch, text: `讀取「${ch}」裡的「${give}」`, lift: 0.75 }, give);
   }
   addThing({ kind: 'sign', pos: V(-9, 0.15, 3.7), r: 2.4, give: '亭', once: '亭', text: '讀取站牌上的「亭」', lift: 3.2 }, '亭');
   addThing({ kind: 'teach', pos: V(-5.4, 0, LANE), r: 2.2, teach: '停', once: '學停', text: '讀地上的「停」', lift: 0.6 }, '停', '#ff9a8a');
-  addThing({ kind: 'moon', pos: boltNodes[9].clone(), r: 1.6, give: '月', once: '月', text: '讀取天上的「月」', lift: 1.3 }, '月', '#fff3c0');
+  // 閃電頂端旁邊，旅社的直立招牌「滿月」
+  const moonSign = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 0.9), [
+    new THREE.MeshBasicMaterial({ map: signTex('滿月', '#fff1b8', false), color: new THREE.Color(2, 2, 2) }),
+    new THREE.MeshBasicMaterial({ map: signTex('滿月', '#fff1b8', false), color: new THREE.Color(2, 2, 2) }),
+    std(0x1a1622), std(0x1a1622), std(0x1a1622), std(0x1a1622),
+  ]);
+  moonSign.rotation.y = Math.PI / 2;
+  moonSign.position.set(23.6, 13.3, -6.2);
+  scene.add(moonSign);
+  neonTargets.push({ x: 23.6, y: 13.3, z: -6.2, color: '#fff1b8' });
+  addThing({ kind: 'moonsign', pos: V(23.2, 12.6, -6.0), r: 1.9, give: '月', once: '月', text: '讀取招牌「滿月」的「月」', lift: 1.6 }, '月', '#fff3c0');
   const diaries = [V(-9.3, 3.05, 5.6), V(0.7, 4.95, -5.8), boltNodes[8].clone().add(V(0, 0.5, 0))].map((p, i) => {
     const m = mesh(new THREE.PlaneGeometry(0.42, 0.56), new THREE.MeshBasicMaterial({ map: PAPER, side: THREE.DoubleSide, color: new THREE.Color(1.3, 1.3, 1.3) }), p.x, p.y, p.z, false);
     return addThing({ kind: 'diary', pos: p, r: 1.7, i, m, once: '日記' + i, text: '撿起晚晴的日記', lift: 0.7 }, '記', '#ffe2ef');
   });
-  const xzThing = { kind: 'xz', r: 2.2, give: '人', text: '向小篆借一個「人」', cd: 0 };
-  things.push(xzThing);
 
   // ---------- 狀態 ----------
   const P = { p: V(4.4, 0.15, 5.7), v: V(), r: 0.3, h: 1.65, onGround: false, face: -Math.PI / 2, phase: 0 };
   const G = { p: V(5.4, 0.15, 6.4), v: V(), r: 0.26, h: 1.55, onGround: false, face: -Math.PI / 2, phase: 0, stuck: 0, last: V() };
-  xzThing.pos = G.p;
   const safe = P.p.clone();
   input.yaw = Math.PI / 2 + 0.28; input.pitch = 0.2; input.dist = 6;
-  const S = { inv: [], sel: [], known: new Set(['休', '林', '明']), learned: [], read: new Set(), spent: [], word: null, diary: 0 };
+  const S = { inv: [], sel: [], known: new Set(['休', '林', '明']), learned: [], read: new Set(), spent: [], words: [], diary: 0, hint: 0 };
   const W = { objs: [] };
   const found = new Set((store(SOL_KEY) || []).filter(id => SOLS.some(s => s.id === id)));
   let mode = 'intro', charges = CHARGES, finalT = 0, endT = 0, simAcc = 0, maxDt = 0.033;
@@ -734,6 +782,74 @@ export function start(root, exit) {
   zoneMesh.visible = zoneRing.visible = false;
 
   const tagG = new Bubble(hud, 'tag'), tagT = new Bubble(hud, 'tag'), tagP = new Bubble(hud, 'tag');
+
+  // ---------- 小篆的預知：晚晴會走的路、卡車會開到哪裡、在哪裡出事 ----------
+  const FS_N = 80, fm = new THREE.Matrix4();
+  const foot = new THREE.InstancedMesh(new THREE.CircleGeometry(0.08, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.7, 0.5), transparent: true, opacity: 0.95, depthWrite: false }), FS_N);
+  foot.frustumCulled = false; foot.renderOrder = 2;
+  scene.add(foot);
+  const reach = mesh(new THREE.PlaneGeometry(1, 2.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.17, depthWrite: false, blending: THREE.AdditiveBlending }), 0, 0.03, LANE, false);
+  const reachEdge = mesh(new THREE.PlaneGeometry(0.14, 2.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.5, 0.4), transparent: true, opacity: 0.85, depthWrite: false }), 0, 0.035, LANE, false);
+  const hitRing = mesh(new THREE.RingGeometry(0.42, 0.56, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.45, 0.35), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }), 0, 0.04, 0, false);
+  const okRing = mesh(new THREE.RingGeometry(0.42, 0.52, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.2, 1.2), transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }), 0, 0.04, 0, false);
+  const tagHit = new Bubble(hud, 'tag warn'), tagOk = new Bubble(hud, 'tag ok');
+  let FS = null;
+  function drawForesight(show, time) {
+    foot.visible = reach.visible = reachEdge.visible = show;
+    hitRing.visible = okRing.visible = false;
+    if (!show) { tagHit.el.classList.remove('on'); tagOk.el.classList.remove('on'); tagHit.update(0, V(), cam, size); tagOk.update(0, V(), cam, size); return; }
+    FS = foresee();
+    let n = 0, carry = 0.32;
+    for (let i = 1; i < FS.path.length; i++) {
+      const [ax, az] = FS.path[i - 1], [bx, bz] = FS.path[i], L = Math.hypot(bx - ax, bz - az);
+      let d = carry;
+      while (d <= L && n < FS_N) {
+        const k = L > 0 ? d / L : 0, x = ax + (bx - ax) * k, z = az + (bz - az) * k;
+        fm.makeTranslation(x + (n % 2 ? 0.1 : -0.1), groundY(z) + 0.025, z);
+        foot.setMatrixAt(n++, fm);
+        d += 0.32;
+      }
+      carry = d - L;
+    }
+    foot.count = n;
+    foot.instanceMatrix.needsUpdate = true;
+    const a = W.truck.front, b = Math.max(a + 0.01, FS.truckEnd);
+    reach.position.x = (a + b) / 2; reach.scale.x = b - a;
+    reachEdge.position.x = b;
+    const pulse = 1 + Math.sin(time * 5) * 0.08;
+    if (FS.hit) {
+      const { x, z, t, kind } = FS.hit;
+      hitRing.visible = true;
+      hitRing.position.set(x, groundY(z) + 0.04, z);
+      hitRing.scale.setScalar(pulse);
+      tagHit.el.textContent = `預知 17:03:0${Math.min(5, Math.floor(t))}　${kind === 'truck' ? '卡車撞上她' : '花盆砸到她'}`;
+      tagHit.el.classList.add('on');
+      tagHit.update(0, V(x, groundY(z) + 0.6, z), cam, size);
+      tagOk.el.classList.remove('on'); tagOk.update(0, V(), cam, size);
+    } else {
+      const [x, z] = FS.path[FS.path.length - 1];
+      okRing.visible = true;
+      okRing.position.set(x, groundY(z) + 0.04, z);
+      okRing.scale.setScalar(pulse);
+      tagOk.el.textContent = FS.stopped ? '預知：她會停在這裡' : '預知：她會平安走過';
+      tagOk.el.classList.add('on');
+      tagOk.update(0, V(x, groundY(z) + 0.6, z), cam, size);
+      tagHit.el.classList.remove('on'); tagHit.update(0, V(), cam, size);
+    }
+  }
+  const HINTS = {
+    pass: '卡車要是早幾秒開過路口，她就安全了。走到卡車旁邊，按 F 局部解凍試試。',
+    ahead: '如果她早一步過完馬路呢？在她身邊局部解凍一次就好——兩次的話，會撞上掉下來的花盆。',
+    rest: '她走了一整天了。人＋木＝「休」，在她身邊念。「你」裡有人，「根」「本」裡有木。',
+    stop: '擋住她要走的路，她就會停下來。站在她前面，念「林」（木＋木）。',
+    brake: '卡車前面要是有東西，司機就會煞車。先讀地上的「停」，再拿 人＋亭（站牌上有亭），站在車道上念。',
+    seen: '司機在雨裡看不見她。日＋月＝「明」，在她身邊念。「月」在閃電頂端的招牌「滿月」裡，踩小孩的「哇」彈上去。',
+  };
+  function hint() {
+    const left = ['pass', 'ahead', 'rest', 'stop', 'brake', 'seen'].filter(id => !found.has(id));
+    if (!left.length) { say(S.diary < 3 ? '六種方法都找到了！還有晚晴的日記沒撿到喔。' : '全部都找到了。謝謝你……陪我停在這三秒裡。', 4); return; }
+    say(HINTS[left[S.hint++ % left.length]], 6);
+  }
   const bubble = new Bubble(hud);
   const say = (t, d) => bubble.say(t, d);
   const toastEl = $('toast');
@@ -743,12 +859,12 @@ export function start(root, exit) {
   // ---------- 介面 ----------
   function syncHud() {
     $('charges').textContent = '◆'.repeat(charges) + '◇'.repeat(CHARGES - charges);
-    $('word').textContent = S.word ? `「${S.word}」` : '還沒說';
+    $('word').textContent = S.words.length ? S.words.map(w => `「${w}」`).join('') : '還沒念';
     $('diary').textContent = `${S.diary} / 3`;
     $('sols').textContent = `${found.size} / ${SOLS.length}`;
     let g;
     if (mode === 'final') g = '時間恢復了……';
-    else if (!S.inv.length && !S.read.size) g = '先四處看看：走近發光的字，按 E 讀取部首。';
+    else if (!S.inv.length && !S.read.size) g = '紅圈是小篆預知的意外。去讀發光的字，卡住就問小篆。';
     else if (!found.size) g = '讓晚晴平安走過路口。組好字、用完解凍，就按全城解凍。';
     else if (found.size < SOLS.length) g = `還有別的方法救她嗎？（解法 ${found.size} / ${SOLS.length}）`;
     else g = S.diary < 3 ? '六種解法都找到了。還有沒撿到的日記。' : '六種解法、三頁日記都找到了。';
@@ -772,7 +888,7 @@ export function start(root, exit) {
       const r = recipeFor(x, y);
       if (!r) f.innerHTML = `${x}＋${y}＝<em>？</em>　合不起來`;
       else if (!S.known.has(r.r)) f.innerHTML = `${x}＋${y}＝<em>${r.r}</em>　小篆還不會念這個字`;
-      else { f.innerHTML = `${x}＋${y}＝<em>${r.r}</em>　${r.note}`; c.disabled = !!S.word; }
+      else { f.innerHTML = `${x}＋${y}＝<em>${r.r}</em>　${r.note}`; c.disabled = false; }
     } else f.textContent = S.inv.length ? (S.sel.length ? '再選一個部首' : '點兩個部首來組字') : '讀到的部首會放在這裡';
   }
   root.querySelector('.inv').addEventListener('click', e => {
@@ -882,9 +998,8 @@ export function start(root, exit) {
     const r = recipeFor(x, y);
     if (!r) { say('嗯……這兩個字合不起來。'); return; }
     if (!S.known.has(r.r)) { say(`「${r.r}」……這個字我還不會念。`); return; }
-    if (S.word) { say(`在停住的時間裡，我只說得出一個字。已經說過「${S.word}」了……按 R 回到 17:03:00 吧。`, 3.6); return; }
     if (EFFECT[r.r]() === false) return;
-    S.word = r.r;
+    S.words.push(r.r);
     S.spent.push(x, y);
     S.inv = S.inv.filter((_, i) => !S.sel.includes(i));
     S.sel = [];
@@ -915,21 +1030,23 @@ export function start(root, exit) {
       toast('小篆學會了「停」＝人＋亭');
       return;
     }
-    if (!gain(t.give, t.kind === 'xz' ? xzHand() : V(t.pos.x, t.pos.y + (t.lift ?? 1), t.pos.z))) return;
-    if (t.kind === 'xz') say(['借你一個「人」。', '還要「人」嗎？我這裡有很多。', '「人」是我最喜歡的字。'][(Math.random() * 3) | 0]);
+    if (!gain(t.give, V(t.pos.x, t.pos.y + (t.lift ?? 1), t.pos.z))) return;
     if (t.once) S.read.add(t.once);
     if (t.kind === 'read') { t.gl.m.material = speechMaterial(t.rest, t.gl.color); }
     if (t.kind === 'sign') shelterSign.material.map = signTex('候車　', '#ffffff', true, '#20406a');
-    if (t.kind === 'moon') say('……月亮裡也有字呢。', 2.4);
+    if (t.kind === 'moonsign') {
+      moonSign.material[0].map = moonSign.material[1].map = signTex('滿　', '#fff1b8', false);
+      say('「滿月」……拿走了「月」，只剩下「滿」。', 2.8);
+    }
   }
 
   // ---------- 模擬（局部解凍與全城解凍共用） ----------
-  function stepGirl(dt) {
-    const g = W.girl;
+  function stepGirl(dt, w = W) {
+    const g = w.girl;
     g.t += dt;
     if (g.stopped || g.arrived) return;
     if (g.rest && g.z <= 3.4) { g.stopped = true; g.restStop = true; return; }
-    for (const o of W.objs) {
+    for (const o of w.objs) {
       if (Math.abs(o.x - g.x) < o.hs + 0.35 && o.z < g.z && (g.z - 0.35) - (o.z + o.hs) < 0.08) { g.stopped = true; g.stopBy = true; return; }
     }
     g.z -= 1.2 * dt;
@@ -937,28 +1054,29 @@ export function start(root, exit) {
     if (g.z <= -5.4) { g.z = -5.4; g.arrived = true; }
     g.y = groundY(g.z);
   }
-  function stepTruck(dt) {
-    const t = W.truck, g = W.girl;
+  function stepTruck(dt, w = W) {
+    const t = w.truck, g = w.girl;
     t.t += dt;
     if (t.v <= 0) return;
     t.front += t.v * dt;
     if (t.braking) t.v = Math.max(0, t.v - 12 * dt);
     if (g.lit && !t.braking && g.z < 3.1 && t.front < g.x - 1.5) { t.braking = true; t.seen = true; }
-    for (const o of W.objs) {
+    for (const o of w.objs) {
       if (Math.abs(o.z - LANE) < 1.2 + o.hs && o.x + o.hs > t.front - 5 && o.x - o.hs < t.front) {
         if (!t.braking) { t.braking = true; t.braked = true; }
         o.x = t.front + o.hs;
       }
     }
   }
-  function stepPot(dt) {
-    const p = W.pot;
+  function stepPot(dt, w = W, fx = true) {
+    const p = w.pot;
     p.t += dt;
     if (p.broken) return;
     p.vy -= 9.8 * dt;
     p.y += p.vy * dt;
     if (p.y <= groundY(p.z) + 0.15) {
       p.broken = true;
+      if (!fx) return;
       for (let i = 0; i < 8; i++) {
         const s = new THREE.Mesh(new THREE.BoxGeometry(rand(0.06, 0.14), 0.05, rand(0.06, 0.14)), toon(i < 5 ? 0xb8643c : 0x4f8a52));
         s.position.set(p.x + rand(-0.4, 0.4), groundY(p.z) + 0.03, p.z + rand(-0.4, 0.4));
@@ -973,15 +1091,35 @@ export function start(root, exit) {
     if (b.y > 30) { b.gone = true; b.g.visible = false; }
     placeBird(b);
   }
+  function danger(w, act) {
+    const g = w.girl, t = w.truck, p = w.pot;
+    if (act.truck && t.v > 0.3 && Math.abs(g.z - LANE) < 1.55 && t.front > g.x - 0.35 && t.front - 5 < g.x + 0.35) return 'truck';
+    if (act.pot && !p.broken && Math.hypot(p.x - g.x, p.z - g.z) < 0.5 && p.y < g.y + 1.85 && p.y > g.y) return 'pot';
+    return null;
+  }
   function simStep(dt, act) {
     if (act.girl) stepGirl(dt);
     if (act.truck) stepTruck(dt);
     if (act.pot) stepPot(dt);
     for (const b of act.birds) stepBird(b, dt);
-    const g = W.girl, t = W.truck, p = W.pot;
-    if (act.truck && t.v > 0.3 && Math.abs(g.z - LANE) < 1.55 && t.front > g.x - 0.35 && t.front - 5 < g.x + 0.35) return fail('truck');
-    if (act.pot && !p.broken && Math.hypot(p.x - g.x, p.z - g.z) < 0.5 && p.y < g.y + 1.85 && p.y > g.y) return fail('pot');
-    return true;
+    const d = danger(W, act);
+    return d ? fail(d) : true;
+  }
+  // 小篆的預知：從現在的狀態往後模擬全城解凍的 6 秒（不動到真的世界）
+  function foresee() {
+    const w = { girl: { ...W.girl }, truck: { ...W.truck }, pot: { ...W.pot }, objs: W.objs.map(o => ({ kind: o.kind, x: o.x, z: o.z, hs: o.hs })) };
+    const path = [[w.girl.x, w.girl.z]];
+    let hit = null, t = 0;
+    const steps = Math.round(FINAL_T / SIM_DT);
+    for (let i = 0; i < steps; i++) {
+      stepGirl(SIM_DT, w); stepTruck(SIM_DT, w); stepPot(SIM_DT, w, false);
+      t += SIM_DT;
+      if (i % 6 === 5) path.push([w.girl.x, w.girl.z]);
+      const d = danger(w, FINAL_ACT);
+      if (d) { hit = { kind: d, t, x: d === 'truck' ? w.girl.x : w.pot.x, z: d === 'truck' ? w.girl.z : w.pot.z }; break; }
+    }
+    path.push([w.girl.x, w.girl.z]);
+    return { path, hit, truckEnd: w.truck.front, stopped: w.girl.stopped };
   }
   function runSim(dt, act) {
     simAcc += dt;
@@ -995,6 +1133,8 @@ export function start(root, exit) {
     if (!gl.alive) return;
     gl.alive = false;
     gl.col.off = true;
+    const s = gl.s;
+    if (s.ribbon && !s.faded) { s.faded = true; tween(0.6, k => { for (const m of s.ribbon) m.opacity = m.userData.o * (1 - k); }, null, delay); }
     tween(0.7, k => { gl.m.scale.setScalar(Math.max(0.001, 1 - k)); gl.m.position.y = gl.base.y + k * 0.8; gl.m.rotation.y = gl.rot.y + k * 3; }, () => { gl.m.visible = false; }, delay);
   };
   const distToTruck = c => {
@@ -1089,6 +1229,7 @@ export function start(root, exit) {
     W.pot = { x: 0, y: 4.0, z: -4.0, vy: -1, t: 0, broken: false };
     for (const o of W.objs) { scene.remove(o.m); cols.splice(cols.indexOf(o.col), 1); }
     W.objs = [];
+    for (const s of sentences) { s.faded = false; if (s.ribbon) for (const m of s.ribbon) m.opacity = m.userData.o; }
     for (const gl of glyphs) { gl.alive = true; gl.col.off = false; gl.m.visible = true; gl.m.scale.setScalar(1); gl.m.position.copy(gl.base); gl.m.rotation.copy(gl.rot); }
     for (const b of birds) { b.x = b.bx; b.y = b.by; b.z = b.bz; b.gone = false; b.g.visible = true; placeBird(b); }
     for (const c of crowd) c.sp.material.opacity = c.o;
@@ -1098,7 +1239,7 @@ export function start(root, exit) {
     resetRain();
     canopyMat.emissiveIntensity = 0; girlLight.intensity = 0;
     S.inv.push(...S.spent.splice(0)); S.inv.length = Math.min(8, S.inv.length);
-    S.word = null; S.sel = [];
+    S.words = []; S.sel = [];
     charges = CHARGES; finalT = 0; simAcc = 0;
     zone.on = false; zoneMesh.visible = zoneRing.visible = false;
     $('result').classList.remove('on');
@@ -1133,10 +1274,36 @@ export function start(root, exit) {
   // ---------- 主迴圈 ----------
   if (location.search.includes('debug')) {
     window.__ng = {
-      W, P, G, S, things, glyphs, found, input, interact, cast, toggleSel, unfreeze, cityResume, reset,
+      W, P, G, S, things, glyphs, found, input, interact, cast, toggleSel, unfreeze, cityResume, reset, actors: { hero, xz, heroine, phoneGirl }, foresee, get FS() { return FS; }, hint,
       get mode() { return mode; }, get zone() { return zone.on; }, set maxDt(v) { maxDt = v; }, quality,
     };
   }
+  // ---------- 載入二次元角色 ----------
+  const startBtn = root.querySelector('[data-act=start]');
+  startBtn.disabled = true;
+  startBtn.textContent = '載入角色 0%';
+  loadVRMs(MODELS, k => { if (!disposed) startBtn.textContent = `載入角色 ${Math.round(k * 100)}%`; }).then(vrms => {
+    if (disposed) return;
+    const by = Object.fromEntries(MODELS.map((m, i) => [m.key, { vrm: vrms[i], h: m.height }]));
+    const put = (actor, key) => actor.setVRM(by[key].vrm, by[key].h);
+    put(hero, 'hero'); put(xz, 'xz'); put(heroine, 'girl'); put(phoneGirl, 'phone');
+    if (heroine.ready) addEarphones(heroine);
+    if (xz.ready) xz.look(cam);
+    if (phoneGirl.ready) {
+      phoneGirl.walk(0, 0, 0);
+      phoneGirl.holdPhone();
+      phoneGirl.express('angry', 0.75);
+      phoneGirl.express('aa', 0.55);
+      phoneGirl.update(0, { flow: false, blink: false });
+      phoneGirl.root.updateMatrixWorld(true);
+      phoneGirl.raw('rightHand').getWorldPosition(phoneMesh.position);
+      phoneMesh.position.y += 0.05;
+      phoneMesh.lookAt(phoneGirl.raw('head').getWorldPosition(tmp));
+      phoneMesh.visible = true;
+    }
+    startBtn.disabled = false;
+    startBtn.textContent = '走進 17:03';
+  });
   const promptEl = $('prompt'), capEl = $('caption');
   const CINE_POS = V(6.4, 2.3, 6.4), CINE_LOOK = V(-4.5, 1.2, 1.2);
   let last = performance.now(), raf = 0, capKey = '', fall = 0;
@@ -1165,10 +1332,12 @@ export function start(root, exit) {
       if (input.pressed('KeyF')) unfreeze();
       if (input.pressed('Enter', 'NumpadEnter')) cityResume();
       if (input.pressed('KeyQ')) cast();
+      if (input.pressed('KeyH')) hint();
       if (input.pressed('KeyR')) reset();
       for (let i = 0; i < 8; i++) if (input.pressed('Digit' + (i + 1))) toggleSel(i);
-      animateWalk(hero, P.phase, P.onGround ? Math.min(1, w.amt) : 0.3);
+      hero.walk(P.phase, P.onGround ? Math.min(1, w.amt) : 0.3, time, P.onGround ? 0 : 1);
     } else {
+      hero.walk(P.phase, 0, time);
       P.v.x = P.v.z = 0;
       if (mode === 'end' && endT > 0.6 && input.pressed('KeyR')) reset();
       else if (mode === 'note' && input.pressed('KeyE', 'Escape', 'Enter')) { $('note').classList.remove('on'); mode = 'play'; }
@@ -1199,13 +1368,17 @@ export function start(root, exit) {
       }
       if (sp > 0.5) { G.face = Math.atan2(G.v.x, G.v.z); G.phase += dt * 11; }
       else { const t = Math.atan2(P.p.x - G.p.x, P.p.z - G.p.z); let d = t - G.face; d = Math.atan2(Math.sin(d), Math.cos(d)); G.face += d * Math.min(1, dt * 5); }
-      animateWalk(xz, G.phase, G.onGround ? Math.min(1, sp / 5) : 0.4);
-      if (castT > 0) { castT -= dt; xz.armR.rotation.x = -2.7; xz.armR.rotation.z = 0.35; } else xz.armR.rotation.z = 0.1;
-    }
-    xz.group.position.copy(G.p);
-    xz.group.rotation.y = G.face;
-    xz.head.rotation.y = Math.sin(time * 0.7) * 0.15;
-    xz.tick(dt); hero.tick(dt);
+      xz.walk(G.phase, G.onGround ? Math.min(1, sp / 5) : 0.4, time, G.onGround ? 0 : 1);
+      if (castT > 0) castT -= dt;
+      if (xz.ready) {
+        if (castT > 0) xz.raiseArm(Math.min(1, (1.3 - castT) / 0.2, castT / 0.3));
+        xz.express('aa', castT > 0 ? 0.5 : 0);
+        xz.express('happy', castT > 0 ? 0.7 : 0.25);
+      } else if (castT > 0) { xzP.armR.rotation.x = -2.7; xzP.armR.rotation.z = 0.35; } else xzP.armR.rotation.z = 0.1;
+    } else xz.walk(0, 0, time);
+    xz.root.position.copy(G.p);
+    xz.root.rotation.y = G.face;
+    if (!xz.ready) xzP.head.rotation.y = Math.sin(time * 0.7) * 0.15;
 
     // 局部解凍、全城解凍
     if (zone.on) {
@@ -1232,10 +1405,19 @@ export function start(root, exit) {
 
     // 同步模型
     const g = W.girl, t = W.truck, p = W.pot;
-    heroine.group.position.set(g.x, g.y, g.z);
-    animateWalk(heroine, g.phase, g.stopped || g.arrived ? 0.08 : 0.8);
-    heroine.armR.rotation.x = -2.45;
-    if (g.t > 0 && !g.stopped) heroine.tick(dt);
+    heroine.root.position.set(g.x, g.y, g.z);
+    const girlFlow = mode === 'final' || (zone.on && zone.act.girl);
+    heroine.walk(g.phase, g.stopped || g.arrived ? 0 : 0.8, g.t);
+    if (heroine.ready) {
+      heroine.holdUmbrella();
+      heroine.express('relaxed', g.restStop ? 0 : 0.35);
+      heroine.express('happy', g.restStop ? 0.5 : 0);
+      heroine.update(dt, { flow: girlFlow, blink: girlFlow });
+      heroine.raw('rightHand').getWorldPosition(tmp);
+      heroine.root.worldToLocal(tmp);
+      umbrella.position.set(tmp.x, tmp.y + 0.36, tmp.z);
+      umbrella.rotation.set(-0.16, 0, -0.2);
+    } else heroineP.armR.rotation.x = -2.45;
     truck.position.x = t.front - 2.5;
     truckCol.min.set(t.front - 5, 0, LANE - 1.2); truckCol.max.set(t.front, 3.1, LANE + 1.2);
     for (const o of W.objs) {
@@ -1245,12 +1427,15 @@ export function start(root, exit) {
     }
     potG.visible = !p.broken;
     potG.position.set(p.x, p.y, p.z);
-    hero.group.position.copy(P.p);
-    hero.group.rotation.y = P.face;
+    hero.root.position.copy(P.p);
+    hero.root.rotation.y = P.face;
+    hero.update(dt);
+    xz.update(dt);
     for (const gl of glyphs) {
       if (gl.sq > 0) { gl.sq = Math.max(0, gl.sq - dt * 3); const k = Math.sin(gl.sq * Math.PI * 2) * gl.sq * 0.25; gl.m.scale.set(1 + k, 1 - k, 1 + k); }
     }
     for (const d of diaries) if (!S.read.has(d.once)) d.m.rotation.y = time * 1.2 + d.i;
+    drawForesight(mode === 'play' || mode === 'note', time);
     lampHeads.forEach((c, i) => { c.material.opacity = 0.022 + Math.sin(time * 1.3 + i) * 0.003; });
 
     // 讀取提示
@@ -1265,7 +1450,7 @@ export function start(root, exit) {
       }
       if (done || mode !== 'play') continue;
       const d = Math.hypot(th.pos.x - P.p.x, th.pos.z - P.p.z) + Math.abs(th.pos.y - P.p.y) * 0.6;
-      if (d < th.r && (th.kind === 'xz' ? !best : d < bd || best.kind === 'xz')) { best = th; bd = d; }
+      if (d < th.r && d < bd) { best = th; bd = d; }
     }
     if (best) {
       promptEl.innerHTML = `<kbd>E</kbd>${best.text}`;
